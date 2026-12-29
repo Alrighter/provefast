@@ -99,7 +99,11 @@ public class RefusalTests
     }
 }
 
+[CollectionDefinition("Measurements", DisableParallelization = true)]
+public class Measurements;
+
 [Trait("Category", "EndToEnd")]
+[Collection("Measurements")]
 public class SlowerWithFewerAllocationsTest
 {
     [Fact]
@@ -107,7 +111,10 @@ public class SlowerWithFewerAllocationsTest
     {
         using var repository = new SampleRepository();
         repository.Write("Lib/Work.cs", SampleRepository.Work(rounds: 6000, buffer: 1024));
-        repository.AddBenchmark("[Benchmark] public int Run() { System.Console.WriteLine(\"noise\"); return Lib.Work.Run(); }");
+        repository.AddBenchmark("""
+            [GlobalSetup] public void Setup() => System.Console.WriteLine("noise");
+            [Benchmark] public int Run() => Lib.Work.Run();
+            """);
         var status = repository.Git("status", "--porcelain");
 
         var run = await repository.Tool("run", "--json");
@@ -115,8 +122,8 @@ public class SlowerWithFewerAllocationsTest
         var receipt = JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!;
         var verdict = Assert.Single(receipt.Benchmarks);
         Assert.Equal("WorkBench.Run", verdict.Name);
-        Assert.Equal(Outcome.Worse, verdict.Time.Outcome);
-        Assert.Equal(Outcome.Better, verdict.Memory.Outcome);
+        Assert.True(verdict.Time.Outcome == Outcome.Worse, run.Output);
+        Assert.True(verdict.Memory.Outcome == Outcome.Better, run.Output);
         Assert.Equal(12, receipt.Pairs.Count);
         Assert.Equal(status, repository.Git("status", "--porcelain"));
         Assert.Single(repository.Git("worktree", "list").Trim().Split('\n'));
@@ -128,6 +135,7 @@ public class SlowerWithFewerAllocationsTest
 }
 
 [Trait("Category", "EndToEnd")]
+[Collection("Measurements")]
 public class SameCodeTest
 {
     [Fact]
