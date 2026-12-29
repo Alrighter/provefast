@@ -17,7 +17,7 @@ Allocations were never 5% apart in any of these pairs, so provefast always shows
 
 ## What it looks like
 
-A real session (Claude Code, Sonnet). Claude was told to replace a concatenation loop with `string.Join`, with only the file tools allowed:
+A real session (Claude Code, Sonnet), messages shortened. Claude was told to replace a concatenation loop with `string.Join`, with only the file tools allowed:
 
 ```
 Claude     string.Join is faster and allocates much less on long lists, because ...
@@ -41,6 +41,8 @@ NamesBench.Join(Count=2)
   memory  96 B -> 56 B  0.58x  better (12 of 12 pairs)
 12 alternating pairs, attempt 1, other CPU load 22%.
 ```
+
+The ratio is the median of the 12 pair ratios, so on a noisy machine it can differ from the ratio of the two times next to it.
 
 ## Install
 
@@ -89,7 +91,7 @@ What the benchmark project needs:
 
 The same runs with a speedup planted in the numbers:
 
-| Real speedup | Found on the busy laptop | Found on the quiet server |
+| Planted speedup | Found on the busy laptop | Found on the quiet server |
 |---|---:|---:|
 | 5% less time | 6% | 90% |
 | 20% less time | 29% | 100% |
