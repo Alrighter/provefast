@@ -1,0 +1,10 @@
+{
+  "name": "provefast",
+  "version": "0.1.0",
+  "description": "Claims about .NET speed need a measurement: a skill that compares your change with the base, and a Stop hook that checks what Claude says about it.",
+  "author": { "name": "Roman Zhykhor", "url": "https://github.com/Alrighter" },
+  "homepage": "https://github.com/Alrighter/provefast",
+  "repository": "https://github.com/Alrighter/provefast",
+  "license": "MIT",
+  "keywords": ["dotnet", "csharp", "performance", "benchmark", "benchmarkdotnet"]
+}

@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "provefast", "args": ["hook", "stop"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

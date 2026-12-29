@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        group: [unit, refusals, measurements]
+        include:
+          - { group: unit, filter: "Category!=EndToEnd" }
+          - { group: refusals, filter: "FullyQualifiedName~RefusalTests" }
+          - { group: measurements, filter: "FullyQualifiedName~SlowerWithFewerAllocationsTest|FullyQualifiedName~SameCodeTest" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Provefast.Tests --filter "${{ matrix.filter }}"
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet pack src/Provefast -c Release -o artifacts
+      - run: dotnet tool install --tool-path tools --add-source artifacts provefast
+      - run: tools/provefast --version

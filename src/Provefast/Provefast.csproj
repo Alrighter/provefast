@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>provefast</AssemblyName>
+    <RootNamespace>Provefast</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>provefast</ToolCommandName>
+    <PackageId>provefast</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Roman Zhykhor</Authors>
+    <Description>Checks that a .NET change is really faster: runs the base and your working copy alternately and tells a speedup from noise. Works with BenchmarkDotNet, coding agents and Claude Code.</Description>
+    <PackageTags>benchmark;benchmarkdotnet;performance;claude-code;ai-agents;dotnet-tool</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Alrighter/provefast</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Alrighter/provefast</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Runner/**" />
+    <EmbeddedResource Include="Runner/Program.cs" LogicalName="Runner.cs" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Provefast.Tests" />
+  </ItemGroup>
+</Project>

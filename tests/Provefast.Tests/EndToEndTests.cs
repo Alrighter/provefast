@@ -1,0 +1,111 @@
+using System.Text.Json;
+
+namespace Provefast.Tests;
+
+[Trait("Category", "EndToEnd")]
+public class RefusalTests
+{
+    static async Task Refuses(SampleRepository repository, int exitCode, string message, params string[] arguments)
+    {
+        var status = repository.Git("status", "--porcelain");
+        var result = await repository.Tool(["run", .. arguments]);
+        Assert.True(result.ExitCode == exitCode, result.Output + result.Error);
+        Assert.Contains(message, result.Error);
+        Assert.Equal(status, repository.Git("status", "--porcelain"));
+        Assert.Single(repository.Git("worktree", "list").Trim().Split('\n'));
+        Assert.False(Directory.Exists(Path.Combine(repository.Home, "receipts")));
+    }
+
+    [Fact]
+    public async Task Nothing_changed()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark();
+        repository.Commit();
+        await Refuses(repository, 2, "nothing to compare");
+    }
+
+    [Fact]
+    public async Task Measured_code_inside_the_benchmark_project()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark(reference: "");
+        await Refuses(repository, 2, "references no other project");
+    }
+
+    [Fact]
+    public async Task Project_at_the_root()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark(folder: ".");
+        await Refuses(repository, 2, "at the repository root");
+    }
+
+    [Fact]
+    public async Task Base_without_the_called_method()
+    {
+        using var repository = new SampleRepository();
+        repository.Write("Lib/Work.cs", SampleRepository.Work(2000, 4096, "public static int Added() => 1;"));
+        repository.AddBenchmark("[Benchmark] public int Run() => Lib.Work.Added();");
+        await Refuses(repository, 3, "the base does not build with this benchmark");
+    }
+
+    [Fact]
+    public async Task Failing_benchmark()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark("[Benchmark] public int Run() => throw new System.InvalidOperationException(\"broken on purpose\");");
+        await Refuses(repository, 3, "broken on purpose");
+    }
+
+    [Fact]
+    public async Task Filter_without_a_match()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark();
+        await Refuses(repository, 2, "No benchmark matches", "--filter", "*Missing*");
+    }
+}
+
+[Trait("Category", "EndToEnd")]
+public class SlowerWithFewerAllocationsTest
+{
+    [Fact]
+    public async Task Gets_both_verdicts_a_receipt_and_an_honest_hook()
+    {
+        using var repository = new SampleRepository();
+        repository.Write("Lib/Work.cs", SampleRepository.Work(rounds: 6000, buffer: 1024));
+        repository.AddBenchmark("[Benchmark] public int Run() { System.Console.WriteLine(\"noise\"); return Lib.Work.Run(); }");
+        var status = repository.Git("status", "--porcelain");
+
+        var run = await repository.Tool("run", "--json");
+        Assert.True(run.ExitCode == 0, run.Error);
+        var receipt = JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!;
+        var verdict = Assert.Single(receipt.Benchmarks);
+        Assert.Equal("WorkBench.Run", verdict.Name);
+        Assert.Equal(Outcome.Worse, verdict.Time.Outcome);
+        Assert.Equal(Outcome.Better, verdict.Memory.Outcome);
+        Assert.Equal(12, receipt.Pairs.Count);
+        Assert.Equal(status, repository.Git("status", "--porcelain"));
+        Assert.Single(repository.Git("worktree", "list").Trim().Split('\n'));
+
+        Assert.Contains("attempt 1", (await repository.Tool("show")).Output);
+        repository.Write("Lib/Work.cs", SampleRepository.Work(1, 1));
+        Assert.Equal(2, (await repository.Tool("show")).ExitCode);
+    }
+}
+
+[Trait("Category", "EndToEnd")]
+public class SameCodeTest
+{
+    [Fact]
+    public async Task Is_never_called_an_allocation_change()
+    {
+        using var repository = new SampleRepository();
+        repository.AddBenchmark();
+        var run = await repository.Tool("run", "--json");
+        Assert.True(run.ExitCode == 0, run.Error);
+        var verdict = Assert.Single(JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!.Benchmarks);
+        Assert.Equal(Outcome.NoChange, verdict.Memory.Outcome);
+    }
+}

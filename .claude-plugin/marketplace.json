@@ -1,0 +1,12 @@
+{
+  "name": "provefast",
+  "description": "provefast: measured speed claims for .NET",
+  "owner": { "name": "Roman Zhykhor", "url": "https://github.com/Alrighter" },
+  "plugins": [
+    {
+      "name": "provefast",
+      "source": "./",
+      "description": "Claims about .NET speed need a measurement: a skill that compares your change with the base, and a Stop hook that checks what Claude says about it."
+    }
+  ]
+}
