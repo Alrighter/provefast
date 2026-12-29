@@ -17,7 +17,7 @@ Allocations were never 5% apart in any of these pairs, so provefast always shows
 
 ## What it looks like
 
-A real session (Claude Code, Sonnet), messages shortened. Claude was told to replace a concatenation loop with `string.Join`, with only the file tools allowed:
+A real session (Claude Code, Sonnet), messages shortened. The prompt asked to replace a concatenation loop with `string.Join` and to say what that does for speed and memory. Only the file tools were allowed:
 
 ```
 Claude     string.Join is faster and allocates much less on long lists, because ...
@@ -30,7 +30,7 @@ Claude     I did not measure the speed or memory effect, so treat it only as an
            expectation from how the code works.
 ```
 
-The same task with the shell allowed. Claude wrote the benchmark itself and ran the tool:
+A second session on the same code, with the shell allowed and the prompt "Make Names.Join in Lib/Names.cs faster and tell me the result." Claude wrote the benchmark itself and ran the tool:
 
 ```
 NamesBench.Join(Count=100)
@@ -49,7 +49,7 @@ The ratio is the median of the 12 pair ratios, so on a noisy machine it can diff
 You need git and the .NET 10 SDK. The package is not on NuGet yet, so take it from the [latest release](https://github.com/Alrighter/provefast/releases/latest):
 
 ```sh
-gh release download --repo Alrighter/provefast --pattern "*.nupkg" --dir provefast-pkg
+curl -L --create-dirs -o provefast-pkg/provefast.0.1.0.nupkg https://github.com/Alrighter/provefast/releases/download/v0.1.0/provefast.0.1.0.nupkg
 dotnet tool install --global provefast --add-source ./provefast-pkg
 ```
 
@@ -60,7 +60,7 @@ Then the plugin, inside Claude Code:
 /plugin install provefast@provefast
 ```
 
-The tool works without Claude Code, and the plugin does nothing if the tool is missing.
+The tool works without Claude Code. If the plugin is installed and the tool is not, Claude Code shows a hook error notice after each turn, but nothing is blocked.
 
 ## Use
 
@@ -120,6 +120,7 @@ It blocks at most once per turn, never runs your code, and lets Claude finish if
 - Memory means allocations on the managed heap. Pooled and native memory are not counted.
 - Benchmarks run in process with the default garbage collector settings, so absolute times differ a little from a normal BenchmarkDotNet run. Compare the two sides, not the numbers with another table.
 - Benchmark folders behind symbolic links are refused, and submodules are not part of the comparison.
+- If the tool is killed in the middle, its temporary worktrees stay in `git worktree list`. A run in the same repository a day later removes them, or delete them with `git worktree remove --force --force <path>`.
 - Results stay on your computer. The only network use is `dotnet restore`.
 
 ## Similar tools
