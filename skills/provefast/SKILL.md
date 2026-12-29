@@ -11,13 +11,13 @@ One run before the change and one after it compare two moments of a busy machine
 
 1. Check the tool: `provefast --version`. If it is missing, ask the user before installing it. The install command is in https://github.com/Alrighter/provefast#install.
 2. Find the benchmark project, or write one (below).
-3. Run it. It takes about 2 minutes per benchmark, so run it in the background (five benchmarks take about 11 minutes):
+3. Run it. It takes about 3 minutes per benchmark, so run it in the background (five benchmarks take about 18 minutes):
 
    ```
    provefast run --project bench/My.Bench --filter "*Parser*"
    ```
 
-   The base is the common commit with the default branch. Pass `--base <branch>` for another one. Uncommitted and new files are included.
+   The base is the common commit with the default branch. Pass `--base <branch>` for another one. Uncommitted and new files are included. The default is 20 pairs. If you expect a change under 20% on a busy machine, start with `--pairs 40`, which takes twice as long. Choose the number before the run, not after a `not proven`.
 4. Run the tests of the repository. provefast does not check that the answers are still right.
 5. Report the verdict as it is printed.
 

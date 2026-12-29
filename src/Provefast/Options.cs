@@ -29,10 +29,11 @@ public static class Help
         provefast: checks that a .NET change is really faster.
 
         provefast run [--base <branch>] [--project <benchmark project>] [--filter <glob>]
-                      [--framework <tfm>] [--markdown | --json]
+                      [--framework <tfm>] [--pairs <12 to 100>] [--markdown | --json]
             Builds the base and your working copy, runs the benchmarks alternately
             and gives a verdict on time and memory. Uncommitted changes count.
-            About 2 minutes per benchmark, at most 5 benchmarks.
+            20 pairs by default, about 3 minutes per benchmark, at most 5 benchmarks.
+            More pairs find smaller changes and take longer.
 
         provefast show [--markdown | --json]
             Prints the last measurement of the current code.

@@ -15,7 +15,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>provefast</ToolCommandName>
     <PackageId>provefast</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Roman Zhykhor</Authors>
     <Description>Checks that a .NET change is really faster: runs the base and your working copy alternately and tells a speedup from noise. Works with BenchmarkDotNet, coding agents and Claude Code.</Description>
     <PackageTags>benchmark;benchmarkdotnet;performance;claude-code;ai-agents;dotnet-tool</PackageTags>

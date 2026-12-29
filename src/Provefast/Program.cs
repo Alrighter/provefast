@@ -14,7 +14,7 @@ try
 {
     return args switch
     {
-        ["run", .. var rest] => await RunCommand(Options.Parse(rest, ["base", "project", "filter", "framework"], ["json", "markdown"])),
+        ["run", .. var rest] => await RunCommand(Options.Parse(rest, ["base", "project", "filter", "framework", "pairs"], ["json", "markdown"])),
         ["show", .. var rest] => await ShowCommand(Options.Parse(rest, [], ["json", "markdown"])),
         ["hook", "stop"] => await HookCommand(),
         ["--version"] => Print(Version()),
@@ -40,6 +40,7 @@ catch (OperationCanceledException)
 
 async Task<int> RunCommand(Options options)
 {
+    var pairs = Measurement.PairCount(options["pairs"]);
     var git = await FindGit();
     var filter = options["filter"] ?? "*";
     var project = await FindProject(git, options["project"]);
@@ -54,7 +55,7 @@ async Task<int> RunCommand(Options options)
     string runtime;
     await using (var workspace = await Workspace.Create(git, project, options["framework"], baseCommit, tree, Progress, cancel.Token))
     {
-        result = await Measurement.Run(workspace, filter, Progress, cancel.Token);
+        result = await Measurement.Run(workspace, filter, pairs, Progress, cancel.Token);
         runtime = workspace.Runtime;
     }
 

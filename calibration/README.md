@@ -14,7 +14,7 @@ Each row is one new process that measured the same unchanged benchmark (deserial
 `quiet-server.csv`: Linux container with 8 cores on an idle server, .NET 10.
 
 ```sh
-python judge.py busy-laptop.csv quiet-server.csv
+python judge.py 20 busy-laptop.csv quiet-server.csv
 ```
 
-The script cuts the series into comparisons of 12 against 12 runs and counts how often identical code is called different. The planted speedups multiply one side by a factor.
+The script cuts the series into comparisons of 20 against 20 runs (the first argument) and counts how often identical code is called different. The planted speedups multiply one side by a factor.

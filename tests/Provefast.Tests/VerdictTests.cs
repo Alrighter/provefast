@@ -40,6 +40,15 @@ public class VerdictTests
         Assert.All(Verdicts.Judge(Pairs(better, worse, 0.1, benchmarks: 5)), v => Assert.Equal(expected, v.Time.Outcome));
 
     [Fact]
+    public void Pair_count_has_a_default_and_limits()
+    {
+        Assert.Equal(20, Measurement.PairCount(null));
+        Assert.Equal(40, Measurement.PairCount("40"));
+        foreach (var wrong in new[] { "11", "101", "-20", "many", "" })
+            Assert.Equal(2, Assert.Throws<ProvefastException>(() => Measurement.PairCount(wrong)).ExitCode);
+    }
+
+    [Fact]
     public void One_zero_does_not_hide_the_size_of_the_change()
     {
         var pairs = Enumerable.Range(0, 12).Select(i => new Pair(

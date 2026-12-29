@@ -70,7 +70,7 @@ provefast run --base main --project bench/My.Bench --filter "*Parser*"
 provefast show --markdown                                 # a table for the pull request
 ```
 
-It takes about 2 minutes per benchmark, at most 5 benchmarks at a time. Your files, index and branches stay as they are, and uncommitted changes are measured too.
+It takes about 3 minutes per benchmark, at most 5 benchmarks at a time. `--pairs 40` finds smaller changes and takes twice as long. Your files, index and branches stay as they are, and uncommitted changes are measured too.
 
 What the benchmark project needs:
 
@@ -82,7 +82,7 @@ What the benchmark project needs:
 
 1. The base is the common commit with your default branch. The other side is a snapshot of your working copy. Both are built in temporary git worktrees outside the repository.
 2. The benchmark folder is copied to the base. A benchmark written a minute ago works, and an edit to the benchmark changes both sides alike.
-3. One warmup pair, then 12 pairs. Every run is a new process, and the order inside the pairs alternates.
+3. One warmup pair, then 20 pairs (`--pairs` takes 12 to 100). Every run is a new process, and the order inside the pairs alternates.
 4. Time counts as `better` or `WORSE` when a two-sided sign test gives p < 0.05 and the difference is at least 3%. For memory the limit is 1%. With several benchmarks the p-values get a Holm correction.
 5. Everything else is `not proven`. That is not the same as "equal".
 6. The result is stored under a hash of the source files. Change the code and the old result no longer counts. Repeated attempts are numbered in the output, so measuring until it looks good is visible.

@@ -7,8 +7,8 @@ def verdict(b, c, eff): return p(b, c) < .05 and abs(st.median(y / x for x, y in
 def wilson(k, n):
     z = 1.96; q = k / n; d = 1 + z*z/n; m = (q + z*z/2/n) / d; h = z * math.sqrt(q*(1-q)/n + z*z/4/n/n) / d
     return f"{100*max(0,m-h):.0f}-{100*(m+h):.0f}%"
-N = 12
-for path in sys.argv[1:]:
+N = int(sys.argv[1])
+for path in sys.argv[2:]:
     rows = [r for r in csv.DictReader(open(path)) if r["ns"] and r["cpu"]]
     x = [float(r["ns"]) for r in rows]; a = [float(r["bytes"]) for r in rows]; cpu = [float(r["cpu"]) for r in rows]; ms = st.median(float(r["process_ms"]) for r in rows)
     gap = round(120000 / ms)
@@ -20,7 +20,7 @@ for path in sys.argv[1:]:
         one = [(v[i], v[i+1+gap]) for i in range(0, len(v) - gap - 1)]
         k1 = sum(abs(c/b-1) >= .05 for b, c in one)
         print(f"  {label}: one run, 2 min, one run: >=5% apart {k1}/{len(one)} = {k1/len(one):.0%}")
-        for name, plan in (("12, 2 min pause, 12", seq), ("12 then 12", adj), ("alternating", alt)):
+        for name, plan in ((f"{N}, 2 min pause, {N}", seq), (f"{N} then {N}", adj), ("alternating", alt)):
             k = sum(verdict(b, c, eff) for b, c in plan); k5 = sum(abs(st.median(c)/st.median(b)-1) >= .05 for b, c in plan)
             print(f"  {label}: {name:20} n={len(plan):3} false verdicts {k} = {k/len(plan):.0%} (95% {wilson(k, len(plan))}); medians >=5% apart {k5/len(plan):.0%}")
     v = x
