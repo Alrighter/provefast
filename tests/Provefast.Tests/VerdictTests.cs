@@ -39,6 +39,15 @@ public class VerdictTests
     public void Five_benchmarks_need_eleven_pairs(int better, int worse, Outcome expected) =>
         Assert.All(Verdicts.Judge(Pairs(better, worse, 0.1, benchmarks: 5)), v => Assert.Equal(expected, v.Time.Outcome));
 
+    [Fact]
+    public void One_zero_does_not_hide_the_size_of_the_change()
+    {
+        var pairs = Enumerable.Range(0, 12).Select(i => new Pair(
+            new Dictionary<string, Sample> { ["B"] = new(1000, i == 0 ? 0 : 1000) },
+            new Dictionary<string, Sample> { ["B"] = new(1000, i == 0 ? 0 : 999) })).ToArray();
+        Assert.Equal(Outcome.NoChange, First(pairs).Memory.Outcome);
+    }
+
     [Theory]
     [InlineData(100, 100, Outcome.NoChange)]
     [InlineData(0, 0, Outcome.NoChange)]

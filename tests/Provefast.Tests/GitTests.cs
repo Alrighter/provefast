@@ -27,18 +27,18 @@ public class GitTests
     {
         using var repository = new SampleRepository();
         var git = (await Provefast.Git.Find(repository.Root))!;
-        var committed = await git.SourceHash("HEAD");
-        Assert.Equal(committed, await git.SourceHash());
+        var committed = (await git.SourceOf("HEAD")).Hash;
+        Assert.Equal(committed, (await git.CurrentSource()).Hash);
 
         repository.Write("README.md", "other");
         repository.Write(".claude/settings.json", "{}");
-        Assert.Equal(committed, await git.SourceHash());
+        Assert.Equal(committed, (await git.CurrentSource()).Hash);
 
         repository.Write("Lib/New.cs", "class New;");
-        var changed = await git.SourceHash();
+        var changed = (await git.CurrentSource()).Hash;
         Assert.NotEqual(committed, changed);
         repository.Commit();
-        Assert.Equal(changed, await git.SourceHash());
+        Assert.Equal(changed, (await git.CurrentSource()).Hash);
     }
 
     [Fact]
@@ -58,6 +58,37 @@ public class GitTests
         Assert.Equal(("main", start), await git.ResolveBase(null));
         Assert.Equal(("main", start), await git.ResolveBase("main"));
         await Assert.ThrowsAsync<ProvefastException>(() => git.ResolveBase("missing"));
+    }
+
+    [Fact]
+    public async Task The_nearest_remote_branch_wins()
+    {
+        using var repository = new SampleRepository();
+        repository.Git("update-ref", "refs/remotes/origin/main", "HEAD");
+        repository.Write("Lib/New.cs", "class New;");
+        repository.Commit();
+        repository.Git("update-ref", "refs/remotes/upstream/main", "HEAD");
+        repository.Write("Lib/Own.cs", "class Own;");
+        repository.Commit();
+        var git = (await Provefast.Git.Find(repository.Root))!;
+        Assert.Equal("upstream/main", (await git.ResolveBase(null)).Name);
+    }
+
+    [Fact]
+    public async Task Removing_a_worktree_keeps_the_others()
+    {
+        using var repository = new SampleRepository();
+        var missing = Path.Combine(repository.Home, "unplugged");
+        var locked = Path.Combine(repository.Home, "locked");
+        repository.Git("worktree", "add", "-q", "--detach", missing);
+        repository.Git("worktree", "add", "-q", "--detach", locked);
+        repository.Git("worktree", "lock", locked);
+        Provefast.Git.DeleteFolder(missing);
+        var git = (await Provefast.Git.Find(repository.Root))!;
+        await git.RemoveWorktree(locked);
+        var list = repository.Git("worktree", "list");
+        Assert.Contains("unplugged", list);
+        Assert.DoesNotContain("locked", list);
     }
 
     [Fact]

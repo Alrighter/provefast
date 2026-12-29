@@ -3,10 +3,15 @@ using System.Text;
 
 namespace Provefast;
 
+public sealed record Source(string Hash, IReadOnlyList<string> Files);
+
 public sealed class Git
 {
+    static readonly string[] CodeExtensions =
+        [".cs", ".csproj", ".fs", ".fsproj", ".vb", ".vbproj", ".props", ".targets", ".resx", ".razor", ".cshtml", ".xaml"];
+
     static readonly string[] BuildExtensions =
-        [".cs", ".csproj", ".fs", ".fsproj", ".vb", ".vbproj", ".props", ".targets", ".json", ".resx", ".razor", ".cshtml", ".config"];
+        [.. CodeExtensions, ".json", ".config", ".sql", ".proto", ".rsp", ".editorconfig"];
 
     static readonly string[] IgnoredFolders = [".claude/", ".github/", ".vscode/", ".idea/"];
 
@@ -51,8 +56,16 @@ public sealed class Git
             return (requested, await MergeBase(requested) ?? throw new ProvefastException($"'{requested}' and HEAD have no common commit."));
         }
         var remote = await Try("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
-        foreach (var name in new[] { remote, "origin/main", "origin/master", "main", "master" })
+        (string Name, string Commit, int Distance)? nearest = null;
+        foreach (var name in new[] { remote, "origin/main", "origin/master", "upstream/main", "upstream/master" })
             if (!string.IsNullOrEmpty(name) && await MergeBase(name) is { } commit)
+            {
+                var distance = int.Parse(await Run("rev-list", "--count", $"{commit}..HEAD"));
+                if (nearest == null || distance < nearest.Value.Distance) nearest = (name, commit, distance);
+            }
+        if (nearest is { } found) return (found.Name, found.Commit);
+        foreach (var name in new[] { "main", "master" })
+            if (await MergeBase(name) is { } commit)
                 return (name, commit);
         throw new ProvefastException("Could not find the base branch. Pass it with --base.");
     }
@@ -76,7 +89,7 @@ public sealed class Git
             }
             await RunWith(environment, "-c", "core.safecrlf=false", "add", "-A");
             var tree = await RunWith(environment, "write-tree");
-            SnapshotHash = await HashTree(tree, environment);
+            Snapshot = await ReadSource(tree, environment);
             return tree;
         }
         finally
@@ -85,26 +98,32 @@ public sealed class Git
         }
     }
 
-    public string? SnapshotHash { get; private set; }
+    public Source? Snapshot { get; private set; }
 
-    public async Task<string> SourceHash()
+    public async Task<Source> CurrentSource()
     {
         await SnapshotTree(keepObjects: false);
-        return SnapshotHash!;
+        return Snapshot!;
     }
 
-    public Task<string> SourceHash(string commit) => HashTree(commit, null);
+    public Task<Source> SourceOf(string commit) => ReadSource(commit, null);
 
-    async Task<string> HashTree(string tree, IReadOnlyDictionary<string, string?>? environment)
+    async Task<Source> ReadSource(string tree, IReadOnlyDictionary<string, string?>? environment)
     {
         var lines = (await RunWith(environment, "ls-tree", "-r", "-z", "--full-tree", tree)).Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var relevant = lines.Where(line =>
         {
-            var path = line[(line.IndexOf('\t') + 1)..];
+            var path = PathOf(line);
             return BuildExtensions.Contains(Path.GetExtension(path).ToLowerInvariant()) && !IgnoredFolders.Any(folder => path.StartsWith(folder, StringComparison.Ordinal));
-        });
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', relevant))));
+        }).ToArray();
+        return new Source(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', relevant)))), relevant);
     }
+
+    static string PathOf(string line) => line[(line.IndexOf('\t') + 1)..];
+
+    public static bool CodeDiffers(Source one, Source other) =>
+        one.Files.Except(other.Files).Concat(other.Files.Except(one.Files))
+            .Any(line => CodeExtensions.Contains(Path.GetExtension(PathOf(line)).ToLowerInvariant()));
 
     public async Task<string> CommitTree(string tree)
     {
@@ -121,9 +140,8 @@ public sealed class Git
 
     public async Task RemoveWorktree(string directory)
     {
-        await Shell.Run("git", ["-c", "core.longpaths=true", "worktree", "remove", "--force", directory], Root, cancel: CancellationToken.None);
+        await Shell.Run("git", ["-c", "core.longpaths=true", "worktree", "remove", "--force", "--force", directory], Root, cancel: CancellationToken.None);
         DeleteFolder(directory);
-        await Shell.Run("git", ["worktree", "prune"], Root, cancel: CancellationToken.None);
     }
 
     public async Task<string> RepositoryKey()
@@ -134,14 +152,21 @@ public sealed class Git
 
     public async Task<bool> HasSubmodules() => !string.IsNullOrEmpty(await Try("config", "--file", ".gitmodules", "--list"));
 
+    static void ClearReadOnly(DirectoryInfo directory)
+    {
+        if (directory.LinkTarget != null) return;
+        foreach (var file in directory.EnumerateFiles())
+            if (file.LinkTarget == null && file.IsReadOnly) file.IsReadOnly = false;
+        foreach (var child in directory.EnumerateDirectories()) ClearReadOnly(child);
+    }
+
     public static void DeleteFolder(string directory)
     {
         for (var attempt = 0; attempt < 5 && Directory.Exists(directory); attempt++)
         {
             try
             {
-                foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories))
-                    if (file.IsReadOnly) file.IsReadOnly = false;
+                ClearReadOnly(new DirectoryInfo(directory));
                 Directory.Delete(directory, recursive: true);
                 return;
             }

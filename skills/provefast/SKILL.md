@@ -11,7 +11,7 @@ One run before the change and one after it compare two moments of a busy machine
 
 1. Check the tool: `provefast --version`. If it is missing, ask the user before installing it. The install command is in https://github.com/Alrighter/provefast#install.
 2. Find the benchmark project, or write one (below).
-3. Run it. It takes about 2 minutes per benchmark, so use a timeout of 10 minutes or the background:
+3. Run it. It takes about 2 minutes per benchmark, so run it in the background (five benchmarks take about 11 minutes):
 
    ```
    provefast run --project bench/My.Bench --filter "*Parser*"

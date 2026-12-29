@@ -59,6 +59,38 @@ public class RefusalTests
     }
 
     [Fact]
+    public async Task Cases_with_the_same_name()
+    {
+        using var repository = new SampleRepository();
+        repository.Write("Lib/New.cs", "class New;");
+        repository.AddBenchmark("""
+            public class Size { public int N; public override string ToString() => "size"; }
+            public System.Collections.Generic.IEnumerable<Size> Sizes => new[] { new Size { N = 1 }, new Size { N = 2 } };
+            [ParamsSource(nameof(Sizes))] public Size Value;
+            [Benchmark] public int Run() => Lib.Work.Run() + Value.N;
+            """);
+        await Refuses(repository, 2, "Several benchmark cases are named");
+    }
+
+    [Fact]
+    public async Task Benchmark_folder_behind_a_link()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var repository = new SampleRepository();
+        var real = Path.Combine(repository.Home, "real");
+        repository.AddBenchmark(folder: "tests/Bench");
+        Directory.CreateDirectory(repository.Home);
+        Directory.Move(Path.Combine(repository.Root, "tests"), real);
+        Directory.CreateSymbolicLink(Path.Combine(repository.Root, "tests"), real);
+        repository.Commit();
+        repository.Git("rm", "-q", "--cached", "tests");
+        File.Delete(Path.Combine(repository.Root, "tests"));
+        repository.AddBenchmark(folder: "tests/Bench");
+        await Refuses(repository, 2, "behind a symbolic link", "--base", "HEAD");
+        Assert.True(File.Exists(Path.Combine(real, "Bench", "Program.cs")));
+    }
+
+    [Fact]
     public async Task Filter_without_a_match()
     {
         using var repository = new SampleRepository();
@@ -102,10 +134,15 @@ public class SameCodeTest
     public async Task Is_never_called_an_allocation_change()
     {
         using var repository = new SampleRepository();
-        repository.AddBenchmark();
+        repository.AddBenchmark("""
+            [GlobalSetup] public void Setup() => System.Console.SetOut(System.IO.TextWriter.Null);
+            [Benchmark] public int Run() => Lib.Work.Run();
+            """);
         var run = await repository.Tool("run", "--json");
         Assert.True(run.ExitCode == 0, run.Error);
-        var verdict = Assert.Single(JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!.Benchmarks);
+        var receipt = JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!;
+        Assert.StartsWith(".NET 10", receipt.Runtime);
+        var verdict = Assert.Single(receipt.Benchmarks);
         Assert.Equal(Outcome.NoChange, verdict.Memory.Outcome);
     }
 }

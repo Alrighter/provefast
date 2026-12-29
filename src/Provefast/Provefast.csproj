@@ -10,6 +10,8 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>provefast</AssemblyName>
     <RootNamespace>Provefast</RootNamespace>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildProjectDirectory)=/provefast</PathMap>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>provefast</ToolCommandName>
     <PackageId>provefast</PackageId>

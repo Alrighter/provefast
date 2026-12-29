@@ -10,6 +10,9 @@ public class ClaimTests
     [InlineData("Improved performance of the reader.")]
     [InlineData("The change reduces latency in the hot path.")]
     [InlineData("Latency dropped by half.")]
+    [InlineData("It is twice as fast now.")]
+    [InlineData("It takes half the time.")]
+    [InlineData("The call takes 12 ms instead of 40 ms.")]
     [InlineData("Готово, парсер став удвічі швидшим.")]
     [InlineData("Це прискорює читання.")]
     [InlineData("Зміна зменшує час обробки.")]
@@ -24,10 +27,22 @@ public class ClaimTests
     [InlineData("Алокацій стало втричі менше.")]
     public void Finds_memory_claims(string message) => Assert.True(Claims.Find(message).Memory);
 
+    [Fact]
+    public void Long_messages_stay_cheap()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var part in new[] { " ", "\n", "\n ", "a ", "\"", "`", ">", "no ", "reduced a " })
+            Claims.Find(string.Concat(Enumerable.Repeat(part, 100_000)));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), clock.Elapsed.ToString());
+    }
+
     [Theory]
     [InlineData("I renamed the method and all tests pass.")]
     [InlineData("This should be faster, but I have not measured it.")]
     [InlineData("It might reduce allocations.")]
+    [InlineData("There are no memory leaks.")]
+    [InlineData("I removed the memory cache.")]
+    [InlineData("Lowered the memory limit.")]
     [InlineData("The parser isn't faster.")]
     [InlineData("No speedup was proven.")]
     [InlineData("The speedup is not proven.")]

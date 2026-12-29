@@ -27,7 +27,7 @@ public sealed partial class Workspace : IAsyncDisposable
     {
         var relativeProject = Path.GetRelativePath(git.Root, project);
         var relativeFolder = Path.GetDirectoryName(relativeProject)!;
-        CheckLocation(git.Root, relativeProject, relativeFolder);
+        CheckLocation(relativeProject, relativeFolder);
 
         await RemoveOld(git);
         var folder = Path.Combine(Paths.Work, Guid.NewGuid().ToString("N")[..8]);
@@ -41,6 +41,7 @@ public sealed partial class Workspace : IAsyncDisposable
             if (!File.Exists(Path.Combine(candidate, relativeProject)))
                 throw new ProvefastException($"{relativeProject} is ignored by git, so it cannot be measured.");
 
+            CheckFolder(candidate, original, relativeFolder);
             var (assembly, target) = await ReadProject(Path.Combine(candidate, relativeProject), framework, cancel);
             Git.DeleteFolder(Path.Combine(original, relativeFolder));
             CopyFolder(Path.Combine(candidate, relativeFolder), Path.Combine(original, relativeFolder));
@@ -60,14 +61,29 @@ public sealed partial class Workspace : IAsyncDisposable
         }
     }
 
-    static void CheckLocation(string root, string relativeProject, string relativeFolder)
+    static void CheckLocation(string relativeProject, string relativeFolder)
     {
         if (relativeProject.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relativeProject))
             throw new ProvefastException("The benchmark project is outside this repository.");
         if (relativeFolder.Length == 0)
             throw new ProvefastException("The benchmark project is at the repository root. Move it to its own folder: that folder is copied to the base.");
-        var others = Directory.EnumerateFiles(Path.Combine(root, relativeFolder), "*.*proj", SearchOption.AllDirectories).Count();
-        if (others > 1)
+    }
+
+    static void CheckFolder(string candidate, string original, string relativeFolder)
+    {
+        foreach (var side in new[] { candidate, original })
+        {
+            var path = side;
+            foreach (var part in relativeFolder.Split(Path.DirectorySeparatorChar))
+            {
+                path = Path.Combine(path, part);
+                if (new DirectoryInfo(path).LinkTarget != null) throw new ProvefastException($"{relativeFolder} is behind a symbolic link, provefast does not follow links.");
+            }
+        }
+        var entries = new DirectoryInfo(Path.Combine(candidate, relativeFolder)).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).ToArray();
+        var all = new DirectoryInfo(Path.Combine(candidate, relativeFolder)).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }).Concat(entries);
+        if (all.Any(entry => entry.LinkTarget != null)) throw new ProvefastException($"{relativeFolder} holds a symbolic link, provefast does not follow links.");
+        if (entries.Count(entry => entry.Extension.EndsWith("proj", StringComparison.OrdinalIgnoreCase)) > 1)
             throw new ProvefastException($"The folder {relativeFolder} holds more than one project. The benchmark project needs its own folder: that folder is copied to the base.");
     }
 
@@ -97,12 +113,14 @@ public sealed partial class Workspace : IAsyncDisposable
         Directory.CreateDirectory(runner);
         await File.WriteAllTextAsync(Path.Combine(runner, "Directory.Build.props"), "<Project />", cancel);
         await File.WriteAllTextAsync(Path.Combine(runner, "Directory.Build.targets"), "<Project />", cancel);
+        await File.WriteAllTextAsync(Path.Combine(runner, ".editorconfig"), "root = true\n", cancel);
         await File.WriteAllTextAsync(Path.Combine(runner, "Program.cs"), RunnerSource(), cancel);
         await File.WriteAllTextAsync(Path.Combine(runner, "provefast-runner.csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
                 <TargetFramework>{System.Security.SecurityElement.Escape(framework)}</TargetFramework>
+                <OutDir>out/</OutDir>
                 <UseAppHost>false</UseAppHost>
                 <Optimize>true</Optimize>
                 <NuGetAudit>false</NuGetAudit>
@@ -114,7 +132,7 @@ public sealed partial class Workspace : IAsyncDisposable
             </Project>
             """, cancel);
         var environment = new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en", ["MSBUILDDISABLENODEREUSE"] = "1" };
-        var result = await Shell.Run("dotnet", ["build", "provefast-runner.csproj", "-c", "Release", "-o", "out", "--nologo", "-v", "quiet"], runner, environment, cancel);
+        var result = await Shell.Run("dotnet", ["build", "provefast-runner.csproj", "-c", "Release", "--nologo", "-v", "quiet"], runner, environment, cancel);
         return result.ExitCode == 0 ? null : FirstErrors(result);
     }
 
@@ -131,8 +149,23 @@ public sealed partial class Workspace : IAsyncDisposable
         return string.Join('\n', errors.Length > 0 ? errors : lines.TakeLast(5));
     }
 
-    public async Task<IReadOnlyList<string>> List(string filter) =>
-        (await Execute(candidate: true, "list", filter)).Select(e => e.GetProperty("name").GetString()!).ToArray();
+    public string Runtime { get; private set; } = "";
+
+    public async Task<IReadOnlyList<string>> List(string filter)
+    {
+        var lines = await Execute(candidate: true, "list", filter);
+        Runtime = lines.Select(e => e.TryGetProperty("runtime", out var runtime) ? runtime.GetString() : null).FirstOrDefault(r => r != null) ?? "";
+        return lines.Where(e => e.TryGetProperty("name", out _)).Select(e => e.GetProperty("name").GetString()!).ToArray();
+    }
+
+    public static IReadOnlyList<string> SettingsAbove(string root)
+    {
+        string[] names = ["global.json", "nuget.config", "NuGet.Config", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+        var found = new List<string>();
+        for (var folder = Directory.GetParent(root); folder != null; folder = folder.Parent)
+            found.AddRange(names.Select(name => Path.Combine(folder.FullName, name)).Where(File.Exists));
+        return found.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     public async Task<IReadOnlyDictionary<string, Sample>> Measure(bool candidate, string filter) =>
         (await Execute(candidate, "run", filter)).ToDictionary(
@@ -161,14 +194,13 @@ public sealed partial class Workspace : IAsyncDisposable
         Directory.CreateDirectory(to);
         foreach (var file in Directory.EnumerateFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
         foreach (var directory in Directory.EnumerateDirectories(from))
-            if (Path.GetFileName(directory) is not ("bin" or "obj"))
-                CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
+            CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
 
     static async Task RemoveOld(Git git)
     {
         if (!Directory.Exists(Paths.Work)) return;
-        foreach (var directory in new DirectoryInfo(Paths.Work).EnumerateDirectories().Where(d => d.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)))
+        foreach (var directory in new DirectoryInfo(Paths.Work).EnumerateDirectories().Where(d => WorkFolder().IsMatch(d.Name) && d.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)))
             await Remove(git, directory.FullName);
     }
 
@@ -179,6 +211,9 @@ public sealed partial class Workspace : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await Remove(git, folder);
+
+    [GeneratedRegex("^[0-9a-f]{8}$")]
+    private static partial Regex WorkFolder();
 
     [GeneratedRegex(@"^net([1-9]\d*)\.0")]
     private static partial Regex ModernFramework();

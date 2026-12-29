@@ -1,1 +1,115 @@
 # provefast
+
+**Your agent says the code is faster. This checks.**
+
+provefast is a .NET tool and a Claude Code plugin. It runs the base branch and your working copy alternately through BenchmarkDotNet and tells a speedup from noise. The plugin stops Claude once when it claims a speed or memory gain that nobody measured.
+
+(numbers follow)
+
+## What it looks like
+
+A real session (Claude Code, Sonnet). Claude was told to replace a concatenation loop with `string.Join`, with only the file tools allowed:
+
+```
+Claude     string.Join is faster and allocates much less on long lists, because ...
+
+provefast  your message claims a speed and memory improvement, but the current code
+           has no measurement. Measure it: provefast run ... Or take the claim back
+           and say that it was not measured.
+
+Claude     I did not measure the speed or memory effect, so treat it only as an
+           expectation from how the code works.
+```
+
+The same task with the shell allowed. Claude wrote the benchmark itself and ran the tool:
+
+```
+NamesBench.Join(Count=100)
+  time    21.1 us -> 1.2 us  0.05x  better (12 of 12 pairs)
+  memory  176.5 KB -> 1.8 KB  0.01x  better (12 of 12 pairs)
+NamesBench.Join(Count=2)
+  time    36.8 ns -> 37.0 ns  0.96x  not proven (6 of 12 pairs agree)
+  memory  96 B -> 56 B  0.58x  better (12 of 12 pairs)
+12 alternating pairs, attempt 1, other CPU load 22%.
+```
+
+## Install
+
+You need git and the .NET 10 SDK. The package is not on NuGet yet, so take it from the [latest release](https://github.com/Alrighter/provefast/releases/latest):
+
+```sh
+gh release download --repo Alrighter/provefast --pattern "*.nupkg" --dir provefast-pkg
+dotnet tool install --global provefast --add-source ./provefast-pkg
+```
+
+Then the plugin, inside Claude Code:
+
+```
+/plugin marketplace add Alrighter/provefast
+/plugin install provefast@provefast
+```
+
+The tool works without Claude Code, and the plugin does nothing if the tool is missing.
+
+## Use
+
+```sh
+provefast run                                             # finds the benchmark project itself
+provefast run --base main --project bench/My.Bench --filter "*Parser*"
+provefast show --markdown                                 # a table for the pull request
+```
+
+It takes about 2 minutes per benchmark, at most 5 benchmarks at a time. Your files, index and branches stay as they are, and uncommitted changes are measured too.
+
+What the benchmark project needs:
+
+- its own folder, with a reference to the project that holds the measured code
+- .NET 8 or later and BenchmarkDotNet (tried with 0.13.12, 0.14.0 and 0.15.8)
+- calls only to methods that exist in the base, because the same benchmark runs on both sides
+
+## How it decides
+
+1. The base is the common commit with your default branch. The other side is a snapshot of your working copy. Both are built in temporary git worktrees outside the repository.
+2. The benchmark folder is copied to the base. A benchmark written a minute ago works, and editing the benchmark cannot fake a gain.
+3. One warmup pair, then 12 pairs. Every run is a new process, and the order inside the pairs alternates.
+4. Time counts as `better` or `WORSE` when a two-sided sign test gives p < 0.05 and the difference is at least 3%. For memory the limit is 1%. With several benchmarks the p-values get a Holm correction.
+5. Everything else is `not proven`. That is not the same as "equal".
+6. The result is stored under a hash of the source files. Change the code and the old result no longer counts. Repeated attempts are numbered in the output, so measuring until it looks good is visible.
+
+## The hook
+
+It runs when Claude finishes a turn, and blocks only if all of this is true:
+
+- the message claims better speed or memory use (English and Ukrainian phrases; "should be faster" and "not measured" are fine)
+- .NET source files differ from the base
+- the stored measurement does not back the claim
+
+It blocks at most once per turn, never runs your code, and lets Claude finish if anything goes wrong or takes over 2 seconds. It recognizes phrases with regular expressions, so it can miss a claim or stop at a harmless sentence. Turn it off with `PROVEFAST_HOOK=off`.
+
+## Limits
+
+- It measures speed, not correctness. Run your tests.
+- It does not check the size of a claim: "10x faster" passes when the tool found 1.2x.
+- Repositories with their own build system, such as dotnet/runtime, do not work. `dotnet build` has to be enough.
+- Memory means allocations on the managed heap. Pooled and native memory are not counted.
+- Benchmarks run in process with the default garbage collector settings, so absolute times differ a little from a normal BenchmarkDotNet run. Compare the two sides, not the numbers with another table.
+- Results stay on your computer. The only network use is `dotnet restore`.
+
+## Similar tools
+
+- [fast-anything](https://github.com/EL4CTEO/fast-anything) finds slow code and tests fixes in many languages.
+- [benchsane](https://github.com/RyanJHamby/benchsane) runs alternating comparisons in CI, reads BenchmarkDotNet output and checks speed claims. Python.
+- [perfproof](https://github.com/siddiquifaras/perfproof) makes agents prove speedups, mainly for Python.
+
+provefast is the small one for .NET: one `dotnet tool`, your existing BenchmarkDotNet project, allocations next to time, and a hook.
+
+## Development
+
+```sh
+dotnet test tests/Provefast.Tests --filter "Category!=EndToEnd"   # seconds
+dotnet test tests/Provefast.Tests                                 # about 8 minutes, real measurements
+```
+
+Issues and pull requests are welcome. A wrong verdict or a hook that stopped at the wrong sentence is the most useful report.
+
+The code was written by an AI assistant under my direction. MIT license.

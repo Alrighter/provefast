@@ -43,9 +43,9 @@ public static class Verdicts
         var lower = values.Count(v => v.Candidate < v.Base);
         var higher = values.Count(v => v.Candidate > v.Base);
         var ratios = values.Where(v => v.Base > 0).Select(v => v.Candidate / v.Base).ToArray();
-        double? ratio = ratios.Length == values.Length ? Median(ratios) : null;
         var before = Median(values.Select(v => v.Base));
         var after = Median(values.Select(v => v.Candidate));
+        double? ratio = ratios.Length == values.Length ? Median(ratios) : before > 0 ? after / before : null;
         return new MetricVerdict(before, after, ratio, Math.Max(lower, higher), values.Length, SignTest(lower, higher), Outcome.NotProven);
     }
 

@@ -5,13 +5,14 @@ namespace Provefast;
 public static class StopHook
 {
     static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan CleanupTime = TimeSpan.FromSeconds(1.5);
 
     public static async Task<string?> Run(string input)
     {
         using var cancel = new CancellationTokenSource(Budget);
         try
         {
-            return await Decide(input, cancel.Token).WaitAsync(Budget);
+            return await Task.Run(() => Decide(input, cancel.Token)).WaitAsync(Budget + CleanupTime);
         }
         catch (Exception)
         {
@@ -33,10 +34,10 @@ public static class StopHook
         var directory = root.TryGetProperty("cwd", out var cwd) ? cwd.GetString() : null;
         if (await Git.Find(directory ?? Environment.CurrentDirectory, cancel) is not { } git) return null;
         var (_, commit) = await git.ResolveBase(null);
-        var hash = await git.SourceHash();
-        if (hash == await git.SourceHash(commit)) return null;
+        var source = await git.CurrentSource();
+        if (!Git.CodeDiffers(source, await git.SourceOf(commit))) return null;
 
-        var results = ReceiptStore.Latest(new ReceiptStore(await git.RepositoryKey()).For(hash));
+        var results = ReceiptStore.Latest(new ReceiptStore(await git.RepositoryKey()).For(source.Hash));
         return Reason(claim, results) is { } reason ? JsonSerializer.Serialize(new { decision = "block", reason }) : null;
     }
 

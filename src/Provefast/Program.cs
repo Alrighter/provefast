@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -7,6 +8,7 @@ using Provefast;
 Console.OutputEncoding = new UTF8Encoding(false);
 using var cancel = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
+using var termination = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal => { signal.Cancel = true; cancel.Cancel(); });
 
 try
 {
@@ -25,6 +27,11 @@ catch (ProvefastException e)
     Console.Error.WriteLine(e.Message);
     return e.ExitCode;
 }
+catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine($"{e.Message} provefast needs git and the .NET SDK on the PATH, and a writable folder {Paths.Home}.");
+    return 1;
+}
 catch (OperationCanceledException)
 {
     Console.Error.WriteLine("Stopped, nothing was recorded.");
@@ -38,29 +45,34 @@ async Task<int> RunCommand(Options options)
     var project = await FindProject(git, options["project"]);
     var (baseName, baseCommit) = await git.ResolveBase(options["base"]);
     if (await git.HasSubmodules()) Progress("Note: submodules are not part of the comparison.");
+    if (Workspace.SettingsAbove(git.Root) is { Count: > 0 } settings) Progress($"Note: these files above the repository are not used: {string.Join(", ", settings)}");
     var tree = await git.SnapshotTree(keepObjects: true);
-    var hash = git.SnapshotHash!;
-    if (hash == await git.SourceHash(baseCommit)) throw new ProvefastException($"No .NET change against {baseName} ({baseCommit[..8]}), nothing to compare.");
+    var hash = git.Snapshot!.Hash;
+    if (hash == (await git.SourceOf(baseCommit)).Hash) throw new ProvefastException($"No .NET change against {baseName} ({baseCommit[..8]}), nothing to compare.");
 
     MeasurementResult result;
+    string runtime;
     await using (var workspace = await Workspace.Create(git, project, options["framework"], baseCommit, tree, Progress, cancel.Token))
+    {
         result = await Measurement.Run(workspace, filter, Progress, cancel.Token);
+        runtime = workspace.Runtime;
+    }
 
     var store = new ReceiptStore(await git.RepositoryKey());
     var receipt = new Receipt(1, DateTimeOffset.UtcNow, hash, baseName, baseCommit,
         Path.GetRelativePath(git.Root, project).Replace('\\', '/'), filter,
         store.NextAttempt(hash, result.Verdicts.Select(v => v.Name)), result.CpuLoad, Version(),
-        RuntimeInformation.FrameworkDescription, $"{RuntimeInformation.OSDescription.Trim()} {RuntimeInformation.OSArchitecture}",
+        runtime, $"{RuntimeInformation.OSDescription.Trim()} {RuntimeInformation.OSArchitecture}",
         result.Verdicts, result.Pairs);
     store.Save(receipt);
-    if (await git.SourceHash() != hash) Progress("Note: the code changed during the measurement, so this receipt covers the older version.");
+    if ((await git.CurrentSource()).Hash != hash) Progress("Note: the code changed during the measurement, so this receipt covers the older version.");
     return Print(Format(receipt, options));
 }
 
 async Task<int> ShowCommand(Options options)
 {
     var git = await FindGit();
-    var receipts = new ReceiptStore(await git.RepositoryKey()).For(await git.SourceHash());
+    var receipts = new ReceiptStore(await git.RepositoryKey()).For((await git.CurrentSource()).Hash);
     return receipts.Count > 0
         ? Print(Format(receipts[^1], options))
         : throw new ProvefastException("The current code has no measurement. Start one with provefast run.");

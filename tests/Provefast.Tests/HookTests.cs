@@ -34,6 +34,15 @@ public class HookTests
         Assert.Null(await StopHook.Decide(Input(repository, "Renamed a method."), default));
     }
 
+    [Fact]
+    public async Task Other_languages_are_not_its_business()
+    {
+        using var repository = new SampleRepository();
+        repository.Write("package.json", "{}");
+        repository.Write("page.js", "1");
+        Assert.Null(await StopHook.Decide(Input(repository, "The page now loads 2x faster."), default));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]
