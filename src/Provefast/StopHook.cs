@@ -4,7 +4,7 @@ namespace Provefast;
 
 public static class StopHook
 {
-    static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
+    static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
     static readonly TimeSpan CleanupTime = TimeSpan.FromSeconds(1.5);
 
     public static async Task<string?> Run(string input)

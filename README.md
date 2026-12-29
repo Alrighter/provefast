@@ -1,10 +1,19 @@
 # provefast
 
+[![ci](https://github.com/Alrighter/provefast/actions/workflows/ci.yml/badge.svg)](https://github.com/Alrighter/provefast/actions/workflows/ci.yml)
+
 **Your agent says the code is faster. This checks.**
 
 provefast is a .NET tool and a Claude Code plugin. It runs the base branch and your working copy alternately through BenchmarkDotNet and tells a speedup from noise. The plugin stops Claude once when it claims a speed or memory gain that nobody measured.
 
-(numbers follow)
+I ran one unchanged C# benchmark over and over, so every "difference" below is false:
+
+| How it was compared | Busy laptop | Quiet server |
+|---|---:|---:|
+| One run before, one run two minutes later: 5% or more apart | 92% of 796 | 15% of 894 |
+| provefast: called it faster or slower | 0 of 34 | 0 of 40 |
+
+Allocations were never 5% apart in any of these pairs, so provefast always shows them next to time.
 
 ## What it looks like
 
@@ -64,17 +73,32 @@ It takes about 2 minutes per benchmark, at most 5 benchmarks at a time. Your fil
 What the benchmark project needs:
 
 - its own folder, with a reference to the project that holds the measured code
-- .NET 8 or later and BenchmarkDotNet (tried with 0.13.12, 0.14.0 and 0.15.8)
+- .NET 8 or later and BenchmarkDotNet 0.13.12 or later (tried with 0.13.12, 0.14.0 and 0.15.8)
 - calls only to methods that exist in the base, because the same benchmark runs on both sides
 
 ## How it decides
 
 1. The base is the common commit with your default branch. The other side is a snapshot of your working copy. Both are built in temporary git worktrees outside the repository.
-2. The benchmark folder is copied to the base. A benchmark written a minute ago works, and editing the benchmark cannot fake a gain.
+2. The benchmark folder is copied to the base. A benchmark written a minute ago works, and an edit to the benchmark changes both sides alike.
 3. One warmup pair, then 12 pairs. Every run is a new process, and the order inside the pairs alternates.
 4. Time counts as `better` or `WORSE` when a two-sided sign test gives p < 0.05 and the difference is at least 3%. For memory the limit is 1%. With several benchmarks the p-values get a Holm correction.
 5. Everything else is `not proven`. That is not the same as "equal".
 6. The result is stored under a hash of the source files. Change the code and the old result no longer counts. Repeated attempts are numbered in the output, so measuring until it looks good is visible.
+
+## What it can and cannot see
+
+The same runs with a speedup planted in the numbers:
+
+| Real speedup | Found on the busy laptop | Found on the quiet server |
+|---|---:|---:|
+| 5% less time | 6% | 90% |
+| 20% less time | 29% | 100% |
+| 33% less time | 79% | 100% |
+| 50% less time | 100% | 100% |
+
+So on a busy machine it stays honest but misses small gains. Close other programs, or accept `not proven`.
+
+These are 829 and 960 runs of one benchmark on two machines (a Windows 11 laptop with other builds running, a Linux container on an idle server). Zero false verdicts in 34 and 40 comparisons still allows a true rate of up to about 10%. The statistical test does part of the work on its own: 12 runs, a two-minute pause and 12 more runs gave 6% and 14% false verdicts with the same test, alternating runs gave none. The raw data and the script are in [calibration](calibration). They come from the prototype, which used the same benchmark settings, pairs and test.
 
 ## The hook
 
@@ -84,7 +108,7 @@ It runs when Claude finishes a turn, and blocks only if all of this is true:
 - .NET source files differ from the base
 - the stored measurement does not back the claim
 
-It blocks at most once per turn, never runs your code, and lets Claude finish if anything goes wrong or takes over 2 seconds. It recognizes phrases with regular expressions, so it can miss a claim or stop at a harmless sentence. Turn it off with `PROVEFAST_HOOK=off`.
+It blocks at most once per turn, never runs your code, and lets Claude finish if anything goes wrong or takes over 5 seconds, which can happen in very large repositories. It recognizes phrases with regular expressions, so it can miss a claim or stop at a harmless sentence. Turn it off with `PROVEFAST_HOOK=off`.
 
 ## Limits
 
@@ -93,6 +117,7 @@ It blocks at most once per turn, never runs your code, and lets Claude finish if
 - Repositories with their own build system, such as dotnet/runtime, do not work. `dotnet build` has to be enough.
 - Memory means allocations on the managed heap. Pooled and native memory are not counted.
 - Benchmarks run in process with the default garbage collector settings, so absolute times differ a little from a normal BenchmarkDotNet run. Compare the two sides, not the numbers with another table.
+- Benchmark folders behind symbolic links are refused, and submodules are not part of the comparison.
 - Results stay on your computer. The only network use is `dotnet restore`.
 
 ## Similar tools
