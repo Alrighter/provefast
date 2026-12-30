@@ -54,6 +54,8 @@ curl -L --create-dirs -o provefast-pkg/provefast.0.2.0.nupkg https://github.com/
 dotnet tool install --global provefast --add-source ./provefast-pkg
 ```
 
+In Windows PowerShell 5.1 write `curl.exe` instead of `curl`.
+
 Then the plugin, inside Claude Code:
 
 ```
