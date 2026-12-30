@@ -8,12 +8,13 @@ provefast is a .NET tool and a Claude Code plugin. It runs the base branch and y
 
 I ran one unchanged C# benchmark over and over, so every "difference" below is false:
 
-| How it was compared | Busy laptop | Quiet server |
-|---|---:|---:|
-| One run before, one run two minutes later: 5% or more apart | 92% of 796 | 15% of 894 |
-| provefast: called it faster or slower | 0 of 34 | 0 of 40 |
+| How it was compared | Quiet server | Server under load | Busy laptop |
+|---|---:|---:|---:|
+| One run before, one run two minutes later: 5% or more apart | 5% of 7934 | 63% of 6648 | 92% of 796 |
+| 20 runs before, then 20 runs after, with a statistical test | 0 of 200 | **81 of 167** | 1 of 20 |
+| provefast: 20 alternating pairs, the same test | 0 of 200 | **3 of 167** | 1 of 20 |
 
-Allocations were never 5% apart in any of these pairs, so provefast always shows them next to time.
+More runs alone do not help when the machine changes its mood between "before" and "after". Alternating does. Allocations were never 5% apart in any of these runs, so provefast always shows them next to time.
 
 ## What it looks like
 
@@ -30,26 +31,26 @@ Claude     I did not measure the speed or memory effect, so treat it only as an
            expectation from how the code works.
 ```
 
-A second session on the same code, with the shell allowed and the prompt "Make Names.Join in Lib/Names.cs faster and tell me the result." Claude wrote the benchmark itself and ran the tool:
+A second session on the same code, with the shell allowed and the prompt "Make Names.Join in Lib/Names.cs faster and tell me the result." Claude wrote the benchmark itself and ran the tool. This is the output of version 0.2.0 for that code and benchmark:
 
 ```
 NamesBench.Join(Count=100)
-  time    21.1 us -> 1.2 us  0.05x  better (12 of 12 pairs)
-  memory  176.5 KB -> 1.8 KB  0.01x  better (12 of 12 pairs)
+  time    12.0 us -> 722.5 ns  0.06x  better (20 of 20 pairs)
+  memory  176.5 KB -> 1.8 KB  0.01x  better (20 of 20 pairs)
 NamesBench.Join(Count=2)
-  time    36.8 ns -> 37.0 ns  0.96x  not proven (6 of 12 pairs agree)
-  memory  96 B -> 56 B  0.58x  better (12 of 12 pairs)
-12 alternating pairs, attempt 1, other CPU load 22%.
+  time    23.3 ns -> 20.5 ns  0.88x  not proven (11 of 20 pairs agree)
+  memory  96 B -> 56 B  0.58x  better (20 of 20 pairs)
+20 alternating pairs, attempt 1, other CPU load 13%.
 ```
 
-The ratio is the median of the 12 pair ratios, so on a noisy machine it can differ from the ratio of the two times next to it.
+The ratio is the median of the pair ratios, so on a noisy machine it can differ from the ratio of the two times next to it.
 
 ## Install
 
 You need git and the .NET 10 SDK. The package is not on NuGet yet, so take it from the [latest release](https://github.com/Alrighter/provefast/releases/latest):
 
 ```sh
-curl -L --create-dirs -o provefast-pkg/provefast.0.1.0.nupkg https://github.com/Alrighter/provefast/releases/download/v0.1.0/provefast.0.1.0.nupkg
+curl -L --create-dirs -o provefast-pkg/provefast.0.2.0.nupkg https://github.com/Alrighter/provefast/releases/download/v0.2.0/provefast.0.2.0.nupkg
 dotnet tool install --global provefast --add-source ./provefast-pkg
 ```
 
@@ -70,7 +71,7 @@ provefast run --base main --project bench/My.Bench --filter "*Parser*"
 provefast show --markdown                                 # a table for the pull request
 ```
 
-It takes about 3 minutes per benchmark, at most 5 benchmarks at a time. `--pairs 40` finds smaller changes and takes twice as long. Your files, index and branches stay as they are, and uncommitted changes are measured too.
+It takes 2 to 4 minutes per benchmark, at most 5 benchmarks at a time. `--pairs 40` finds smaller changes and takes twice as long. Your files, index and branches stay as they are, and uncommitted changes are measured too.
 
 What the benchmark project needs:
 
@@ -89,18 +90,25 @@ What the benchmark project needs:
 
 ## What it can and cannot see
 
-The same runs with a speedup planted in the numbers:
+The same runs with a speedup planted in the numbers, 20 pairs:
 
-| Planted speedup | Found on the busy laptop | Found on the quiet server |
-|---|---:|---:|
-| 5% less time | 6% | 90% |
-| 20% less time | 29% | 100% |
-| 33% less time | 79% | 100% |
-| 50% less time | 100% | 100% |
+| Planted speedup | Quiet server | Server under load | Busy laptop |
+|---|---:|---:|---:|
+| 5% less time | 100% | 83% | 0% |
+| 10% less time | 100% | 99% | 0% |
+| 20% less time | 100% | 100% | 40% |
+| 33% less time | 100% | 100% | 100% |
 
-So on a busy machine it stays honest but misses small gains. Close other programs, or accept `not proven`.
+On a very busy machine it misses small gains and says `not proven`. Close other programs or use `--pairs 40`, which found 99% of the 5% speedups on the loaded server.
 
-These are 829 and 960 runs of one benchmark on two machines (a Windows 11 laptop with other builds running, a Linux container on an idle server). Zero false verdicts in 34 and 40 comparisons still allows a true rate of up to about 10%. The statistical test does part of the work on its own: 12 runs, a two-minute pause and 12 more runs gave 6% and 14% false verdicts with the same test, alternating runs gave none. The raw data and the script are in [calibration](calibration). They come from the prototype, which used the same benchmark settings, pairs and test.
+How far to trust these numbers:
+
+- It is one benchmark on two machines: 8000 and 6717 runs in a Linux container on a server, 829 runs on a Windows 11 laptop in normal use. The laptop gives only 20 comparisons, so its columns are rough.
+- The test accepts up to 5% false verdicts by design. The loaded server gave 1.8%, with a 95% interval from 1% to 5%.
+- The load on the server was artificial: `dotnet build` in a loop and a random number of `gzip` processes.
+- The runs come from the prototype, which used the same benchmark settings, pairs and test.
+
+The raw data and the script are in [calibration](calibration).
 
 ## The hook
 

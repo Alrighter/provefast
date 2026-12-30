@@ -32,7 +32,7 @@ public static class Help
                       [--framework <tfm>] [--pairs <12 to 100>] [--markdown | --json]
             Builds the base and your working copy, runs the benchmarks alternately
             and gives a verdict on time and memory. Uncommitted changes count.
-            20 pairs by default, about 3 minutes per benchmark, at most 5 benchmarks.
+            20 pairs by default, 2 to 4 minutes per benchmark, at most 5 benchmarks.
             More pairs find smaller changes and take longer.
 
         provefast show [--markdown | --json]
