@@ -117,7 +117,7 @@ public class SlowerWithFewerAllocationsTest
             """);
         var status = repository.Git("status", "--porcelain");
 
-        var run = await repository.Tool("run", "--json");
+        var run = await repository.Tool("run", "--json", "--pairs", "12");
         Assert.True(run.ExitCode == 0, run.Error);
         var receipt = JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!;
         var verdict = Assert.Single(receipt.Benchmarks);
@@ -146,7 +146,7 @@ public class SameCodeTest
             [GlobalSetup] public void Setup() => System.Console.SetOut(System.IO.TextWriter.Null);
             [Benchmark] public int Run() => Lib.Work.Run();
             """);
-        var run = await repository.Tool("run", "--json");
+        var run = await repository.Tool("run", "--json", "--pairs", "12");
         Assert.True(run.ExitCode == 0, run.Error);
         var receipt = JsonSerializer.Deserialize<Receipt>(run.Output, ReceiptStore.Json)!;
         Assert.StartsWith(".NET 10", receipt.Runtime);
